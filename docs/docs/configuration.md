@@ -464,9 +464,10 @@ comparison metric; by default the source metric is derived from the plot `type`
 | `knn_lat_diff_plot` | Single panel: mean absolute latitude difference (degrees) to the k nearest embedding neighbours vs k, one line per experiment | `show_iqr`, `log_x` as above. Requires `metric: knn_geo_distance_comparison` |
 
 All kNN plots use a fixed layout: figure size depends only on the facet grid shape,
-the legend is stacked one entry per line in a fixed band below the plots (room for
+the legend is stacked one entry per line in a band below the plots (room for
 four experiments), and files are saved at a fixed dpi so images of the same grid
-shape are pixel-identical in size. Legend labels are shown in full: a prefix common
+shape are pixel-identical in size. With more than four experiments the band and the
+figure grow taller by one legend row per extra experiment, so no entry is cut off. Legend labels are shown in full: a prefix common
 to all experiments is stripped, but nothing is truncated, so choose experiment
 `label`s that fit the figure width (roughly 60 characters is safe for the
 single-panel and multi-column grids; narrower single-column grids fit fewer, and

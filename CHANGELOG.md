@@ -14,6 +14,11 @@ gelos = {git = "https://github.com/ClarkCGA/gelos.git", tag = "v1.0.0"}
 
 ## [Unreleased]
 
+- **kNN comparison plots fit more than four legend entries.** The legend band below
+  the kNN plots was sized for four experiments, so comparisons with more had the extra
+  entries cut off the bottom of the image. The band (and figure height) now grows by one
+  row per experiment beyond four; plots with four or fewer experiments are unchanged.
+
 - **OlmoEarth v1.3 precomputed embeddings backend (issue #101).** New cloud-embedding
   backend `cloud_embedding.backend: olmoearth` reads Ai2's OlmoEarth v1.3 embeddings from
   the public Source Cooperative Zarr v3 store (one group per UTM zone, int8 signed-sqrt

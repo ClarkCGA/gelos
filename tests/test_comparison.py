@@ -685,6 +685,7 @@ _KNN_PLOT_CASES = _KNN_FACET_PLOT_CASES + [
 # 60-char names starting with different letters: they share no prefix, so
 # _strip_common_prefix strips nothing and each is rendered in full (no truncation).
 _KNN_LONG_NAMES = [(f"{c}xperiment_" + "long_name_" * 6)[:60] for c in "ABCD"]
+_KNN_MANY_NAMES = [(f"{c}xperiment_" + "long_name_" * 6)[:60] for c in "ABCDEFG"]
 _KNN_NAME_SETS = [["A"], ["A", "B"], ["A", "B", "C", "D"], _KNN_LONG_NAMES]
 
 
@@ -751,15 +752,17 @@ def test_knn_plot_fixed_size_and_axes(plot_fn, make_df, tmp_path, monkeypatch):
         _release_knn_figures(monkeypatch)
 
 
+@pytest.mark.parametrize("names", [_KNN_LONG_NAMES, _KNN_MANY_NAMES], ids=["four", "seven"])
 @pytest.mark.parametrize(("plot_fn", "make_df"), _KNN_PLOT_CASES)
-def test_knn_plot_legend_inside_figure(plot_fn, make_df, tmp_path, monkeypatch):
-    """Four long-name legend entries are rendered verbatim, inside the canvas and below the xlabels."""
+def test_knn_plot_legend_inside_figure(plot_fn, make_df, names, tmp_path, monkeypatch):
+    """Long-name legend entries (four, or more than the default band holds) are rendered
+    verbatim, inside the canvas and below the xlabels."""
     figs = _capture_knn_figures(monkeypatch)
     try:
         path = tmp_path / f"{plot_fn.__name__}_long.png"
-        plot_fn({"comparison_df": make_df(_KNN_LONG_NAMES)}, output_path=path)
+        plot_fn({"comparison_df": make_df(names)}, output_path=path)
         fig = figs[-1]
-        assert [t.get_text() for t in fig.legends[0].get_texts()] == _KNN_LONG_NAMES
+        assert [t.get_text() for t in fig.legends[0].get_texts()] == names
         fig.canvas.draw()
         renderer = fig.canvas.get_renderer()
         legend_bbox = fig.legends[0].get_window_extent(renderer)
@@ -1129,3 +1132,33 @@ def test_setup_comparison_figure_format(tmp_path, fmt, ok):
             setup_comparison(*args)
     else:
         assert setup_comparison(*args).figure_format == ok
+
+
+@pytest.mark.parametrize(("plot_fn", "make_df"), _KNN_PLOT_CASES)
+def test_knn_plot_grows_for_more_than_four_legend_entries(plot_fn, make_df, tmp_path, monkeypatch):
+    """Beyond four experiments the figure gains one legend row each; axes keep their inch size."""
+    from gelos.comp_plots import _KNN_LEGEND_ROW_IN
+
+    figs = _capture_knn_figures(monkeypatch)
+    try:
+        dims = []
+        for i, names in enumerate([_KNN_LONG_NAMES, _KNN_MANY_NAMES]):
+            path = tmp_path / f"{plot_fn.__name__}_{i}.png"
+            plot_fn({"comparison_df": make_df(names)}, output_path=path)
+            fig = figs[-1]
+            width, height = fig.get_size_inches()
+            axes_in = [
+                (
+                    round(ax.get_position().width * width, 6),
+                    round(ax.get_position().height * height, 6),
+                )
+                for ax in fig.axes
+            ]
+            dims.append((width, height, axes_in))
+        (w4, h4, axes4), (w7, h7, axes7) = dims
+        extra = len(_KNN_MANY_NAMES) - len(_KNN_LONG_NAMES)
+        assert w7 == w4
+        assert h7 == pytest.approx(h4 + extra * _KNN_LEGEND_ROW_IN)
+        assert axes7 == axes4
+    finally:
+        _release_knn_figures(monkeypatch)

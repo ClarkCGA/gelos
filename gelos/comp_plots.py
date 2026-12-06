@@ -167,32 +167,39 @@ def _resolve_experiment_colors(
 
 
 # Standard kNN figure layout (issue #84): the figure size depends only on the
-# facet grid shape, a fixed bottom band holds up to ``_KNN_LEGEND_ROWS`` stacked
-# legend entries, and files are saved at a fixed dpi so the pixel size of any two
-# plots with the same grid shape is identical regardless of the legend content.
+# facet grid shape, a bottom band holds ``_KNN_LEGEND_ROWS`` stacked legend
+# entries, and files are saved at a fixed dpi so the pixel size of any two plots
+# with the same grid shape is identical regardless of the legend content. With
+# more than ``_KNN_LEGEND_ROWS`` entries the band (and so the figure height) grows
+# by one row per extra entry so the legend is never cut off; the axes keep their
+# size in inches.
 # The left margin is sized for the widest y-axis decoration among the kNN plots:
 # the geo-distance plots' 4-5-digit km tick labels plus ylabel need about 0.82 in
 # with ``log_x`` (measured), so nothing is drawn outside the canvas.
 _KNN_LEGEND_ROWS = 4
 _KNN_LEGEND_ROW_IN = 0.28
 _KNN_XLABEL_PAD_IN = 0.55
-_KNN_LEGEND_BAND_IN = _KNN_LEGEND_ROWS * _KNN_LEGEND_ROW_IN + _KNN_XLABEL_PAD_IN
 _KNN_LEFT_IN = 1.0
 _KNN_RIGHT_IN = 0.15
 _KNN_TOP_IN = 0.4
 _KNN_DPI = 300
 
 
-def _knn_figure(n_rows: int, n_cols: int, *, col_width: float, row_height: float):
+def _knn_figure(
+    n_rows: int, n_cols: int, *, col_width: float, row_height: float, n_legend: int = 0
+):
     """Build a kNN figure and gridspec whose layout depends only on the grid shape.
 
     Margins are fixed in inches (converted to figure fractions), including a
-    constant bottom band reserved for the xlabel row plus up to
-    ``_KNN_LEGEND_ROWS`` stacked legend entries and a left margin
-    (``_KNN_LEFT_IN``) wide enough for the widest kNN y-axis decoration.
+    bottom band reserved for the xlabel row plus ``_KNN_LEGEND_ROWS`` stacked
+    legend entries and a left margin (``_KNN_LEFT_IN``) wide enough for the
+    widest kNN y-axis decoration. When ``n_legend`` exceeds
+    ``_KNN_LEGEND_ROWS`` the band grows to fit every entry, making the figure
+    taller without changing the axes size.
     """
+    legend_band_in = max(_KNN_LEGEND_ROWS, n_legend) * _KNN_LEGEND_ROW_IN + _KNN_XLABEL_PAD_IN
     width = _KNN_LEFT_IN + n_cols * col_width + _KNN_RIGHT_IN
-    height = _KNN_TOP_IN + n_rows * row_height + _KNN_LEGEND_BAND_IN
+    height = _KNN_TOP_IN + n_rows * row_height + legend_band_in
     fig = plt.figure(figsize=(width, height))
     gs = fig.add_gridspec(
         n_rows,
@@ -202,7 +209,7 @@ def _knn_figure(n_rows: int, n_cols: int, *, col_width: float, row_height: float
         left=_KNN_LEFT_IN / width,
         right=1 - _KNN_RIGHT_IN / width,
         top=1 - _KNN_TOP_IN / height,
-        bottom=_KNN_LEGEND_BAND_IN / height,
+        bottom=legend_band_in / height,
     )
     return fig, gs
 
@@ -211,12 +218,15 @@ def _knn_legend_and_save(fig, handles, labels, output_path: str | Path | None) -
     """Place a stacked legend in the reserved bottom band, then save (fixed dpi) or show.
 
     The legend is anchored just below the xlabel row and stacks one entry per
-    line downward into the band; fewer entries simply leave blank space. The
+    line downward into the band (sized by ``_knn_figure``); fewer entries than
+    the band holds simply leave blank space. The
     figure is saved without ``bbox_inches="tight"`` so the pixel size is
     deterministic.
     """
     if handles:
-        y_top = (_KNN_LEGEND_BAND_IN - _KNN_XLABEL_PAD_IN) / fig.get_figheight()
+        # The band starts at the bottom edge of the lowest axes row.
+        axes_bottom = min(ax.get_position().y0 for ax in fig.axes)
+        y_top = axes_bottom - _KNN_XLABEL_PAD_IN / fig.get_figheight()
         fig.legend(
             handles,
             labels,
@@ -247,7 +257,7 @@ def knn_purity_plot(
 
     Layout is fixed per facet grid shape: the figure size depends only on
     ``(n_rows, n_cols)``, the legend is stacked one entry per line in a
-    reserved band below the plots (room for four experiments), all facets
+    reserved band below the plots (taller beyond four experiments), all facets
     share x and y axes, and the file is saved at a fixed dpi.
 
     Args:
@@ -274,7 +284,7 @@ def knn_purity_plot(
 
     n_cols = n_cols if n_cols is not None else (min(6, n_classes) if n_classes else 1)
     n_rows = (n_classes + n_cols - 1) // n_cols if n_classes else 1
-    fig, gs = _knn_figure(n_rows, n_cols, col_width=3.5, row_height=2.5)
+    fig, gs = _knn_figure(n_rows, n_cols, col_width=3.5, row_height=2.5, n_legend=len(experiments))
 
     facet_axes = []
     for idx, cls in enumerate(classes):
@@ -347,7 +357,7 @@ def _knn_geo_distance_plot(
     short_labels = _strip_common_prefix(experiments)
     markers = ["o", "s", "^", "D", "v", "P", "X", "*"]
 
-    fig, gs = _knn_figure(1, 1, col_width=6.0, row_height=3.5)
+    fig, gs = _knn_figure(1, 1, col_width=6.0, row_height=3.5, n_legend=len(experiments))
     ax = fig.add_subplot(gs[0, 0])
 
     for i, exp in enumerate(experiments):
@@ -468,7 +478,7 @@ def knn_purity_distribution_plot(
 
     Layout is fixed per facet grid shape: the figure size depends only on
     ``(n_rows, n_cols)``, the legend is stacked one entry per line in a
-    reserved band below the plots (room for four experiments), all facets
+    reserved band below the plots (taller beyond four experiments), all facets
     share x and y axes, and the file is saved at a fixed dpi.
 
     Args:
@@ -498,7 +508,7 @@ def knn_purity_distribution_plot(
 
     n_cols = min(2, n_classes) if n_classes else 1
     n_rows = (n_classes + n_cols - 1) // n_cols if n_classes else 1
-    fig, gs = _knn_figure(n_rows, n_cols, col_width=6.0, row_height=3.5)
+    fig, gs = _knn_figure(n_rows, n_cols, col_width=6.0, row_height=3.5, n_legend=len(experiments))
 
     facet_axes = []
     for idx, cls in enumerate(classes):
@@ -585,7 +595,7 @@ def knn_purity_violin_distribution_plot(
 
     Layout is fixed per facet grid shape: the figure size depends only on
     ``(n_rows, n_cols)``, the legend is stacked one entry per line in a
-    reserved band below the plots (room for four experiments), all facets
+    reserved band below the plots (taller beyond four experiments), all facets
     share x and y axes, and the file is saved at a fixed dpi.
 
     Args:
@@ -683,7 +693,7 @@ def knn_purity_violin_distribution_plot(
 
     n_cols = n_cols if n_cols is not None else (min(2, n_classes) if n_classes else 1)
     n_rows = (n_classes + n_cols - 1) // n_cols if n_classes else 1
-    fig, gs = _knn_figure(n_rows, n_cols, col_width=6.0, row_height=3.5)
+    fig, gs = _knn_figure(n_rows, n_cols, col_width=6.0, row_height=3.5, n_legend=len(experiments))
 
     facet_axes = []
     for idx, cls in enumerate(classes):
